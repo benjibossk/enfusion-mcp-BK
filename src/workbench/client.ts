@@ -25,7 +25,7 @@ import { startWatcher, sweepForStart, watcherBase } from "../watchdog/wb-watch.j
 import { LOCAL_HOSTS, attachDeps, ensureWatched, type AttachResult } from "../watchdog/auto-attach.js";
 import { probeDialogs, probeTitles, type TitleProbe } from "../watchdog/probe.js";
 import { dialogKind, formatDialogs, portOwner, unsavedWorld, type DialogProbe } from "../watchdog/signals.js";
-import type { Config } from "../config.js";
+import { findWbPortFile, type Config } from "../config.js";
 import { generateGproj } from "../templates/gproj.js";
 import { git, gitOrNull } from "../release/git.js";
 
@@ -285,7 +285,7 @@ export class WorkbenchClient {
 
   constructor(
     private readonly host: string,
-    readonly port: number,
+    public port: number,
     private readonly config?: Config,
     private readonly clientId: string = DEFAULT_CLIENT_ID
   ) {}
@@ -1327,7 +1327,34 @@ export class WorkbenchClient {
   /**
    * Raw TCP call: no auto-launch, no retry.
    */
-  private rawCall<T = Record<string, unknown>>(
+  /**
+   * Port named by the project's .wb-port now, when no port was fixed by env or config file.
+   * Workbench may be launched (and write the file) after this MCP started, so it is read again on a refused connection.
+   */
+  projectWbPort(): number | undefined {
+    if (!this.config || this.config.workbenchPortFixed) return undefined;
+    return findWbPortFile([this.config.projectPath, process.cwd()])?.port;
+  }
+
+  /** rawCall, but a refused connection re-reads the project's .wb-port and retries once on the port it names. */
+  private async rawCall<T = Record<string, unknown>>(
+    apiFunc: string,
+    params: Record<string, unknown> = {},
+    options: WorkbenchCallOptions = {}
+  ): Promise<T> {
+    try {
+      return await this.rawCallOnce<T>(apiFunc, params, options);
+    } catch (err) {
+      if (!(err instanceof WorkbenchError) || err.code !== "CONNECTION_REFUSED") throw err;
+      const p = this.projectWbPort();
+      if (!p || p === this.port) throw err;
+      logger.info(`Workbench not on ${this.port}; following the project's .wb-port to ${p}`);
+      this.port = p;
+      return this.rawCallOnce<T>(apiFunc, params, options);
+    }
+  }
+
+  private rawCallOnce<T = Record<string, unknown>>(
     apiFunc: string,
     params: Record<string, unknown> = {},
     options: WorkbenchCallOptions = {}

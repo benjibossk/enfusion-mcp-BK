@@ -24,6 +24,8 @@ export interface Config {
   workbenchHost: string;
   /** Workbench NET API port (default 5775) */
   workbenchPort: number;
+  /** True when the port comes from ENFUSION_WORKBENCH_PORT or a config file: a .wb-port written later never overrides it. */
+  workbenchPortFixed?: boolean;
   /** Default addon folder name used when modName is not specified in tool calls.
    *  Automatically set at runtime when wb_launch opens a .gproj file.
    *  Can also be set via ENFUSION_DEFAULT_MOD env var as a static fallback. */
@@ -209,8 +211,11 @@ export function loadConfig(): Config {
     const port = parseInt(process.env.ENFUSION_WORKBENCH_PORT, 10);
     if (!isNaN(port) && port > 0 && port < 65536) {
       config.workbenchPort = port;
+      config.workbenchPortFixed = true;
     }
-  } else if (!("workbenchPort" in localJson) && !("workbenchPort" in homeJson)) {
+  } else if ("workbenchPort" in localJson || "workbenchPort" in homeJson) {
+    config.workbenchPortFixed = true;
+  } else {
     // No port set explicitly: a per-project .wb-port file may name one.
     const found = findWbPortFile([config.projectPath, process.cwd()]);
     if (found) {

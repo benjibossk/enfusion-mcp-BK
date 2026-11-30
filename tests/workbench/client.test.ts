@@ -701,3 +701,35 @@ describe("automatic watch check (B-093)", () => {
     });
   });
 });
+
+describe("WorkbenchClient follows the project's .wb-port", () => {
+  it("re-reads .wb-port after a refused connection and retries on its port", async () => {
+    const mock = createMockWorkbench(() => ({ status: "ok" }));
+    try {
+      const project = mkdtempSync(join(tmpdir(), "emcp-follow-"));
+      const config = { projectPath: project, workbenchPort: 1 } as unknown as Config;
+      const client = new WorkbenchClient("127.0.0.1", 1, config);
+      // Written after the client exists, as a Workbench launched later does.
+      writeFileSync(join(project, ".wb-port"), `${mock.port}\n`);
+      const r = await client.call<{ status: string }>("ReloadScripts");
+      expect(r.status).toBe("ok");
+      expect(client.port).toBe(mock.port);
+    } finally {
+      await mock.close();
+    }
+  });
+
+  it("keeps a port fixed by env or config file", async () => {
+    const mock = createMockWorkbench(() => ({ status: "ok" }));
+    try {
+      const project = mkdtempSync(join(tmpdir(), "emcp-fixed-"));
+      writeFileSync(join(project, ".wb-port"), `${mock.port}\n`);
+      const config = { projectPath: project, workbenchPort: 1, workbenchPortFixed: true } as unknown as Config;
+      const client = new WorkbenchClient("127.0.0.1", 1, config);
+      await expect(client.call("ReloadScripts")).rejects.toBeInstanceOf(WorkbenchError);
+      expect(client.port).toBe(1);
+    } finally {
+      await mock.close();
+    }
+  });
+});
