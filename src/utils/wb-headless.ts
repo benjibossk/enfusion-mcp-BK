@@ -104,9 +104,9 @@ export async function headlessValidate(opts: { gproj?: string; timeoutMs: number
   const exe = findWorkbenchExe(cfg.workbenchPath) ?? running.exe;
   if (!exe || !existsSync(exe)) return { ...base, status: "no_exe", gproj: null, elapsedS: elapsedS() };
 
-  const gproj = opts.gproj ?? running.gproj;
+  const gproj = opts.gproj; // no "any running Workbench" fallback: it may be another session's addon
   if (!gproj || !existsSync(gproj)) {
-    return { ...base, status: "no_gproj", gproj: gproj ?? null, elapsedS: elapsedS(), detail: "pass gproj explicitly" };
+    return { ...base, status: "no_gproj", gproj: gproj ?? null, elapsedS: elapsedS(), detail: "the port owner's -gproj is unknown; pass gproj explicitly" };
   }
 
   const work = mkdtempSync(join(tmpdir(), "emcp-validate-"));

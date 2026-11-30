@@ -15,7 +15,7 @@ import type { WorkbenchClient } from "../workbench/client.js";
 import { guardUserFocus, unsavedWorldRefusal } from "../utils/wb-focus-guard.js";
 import { formatConnectionStatus } from "../workbench/status.js";
 import { pidForPort, captureWindow } from "../utils/wb-window-capture.js";
-import { findLogDirForPort, fileSize, readFrom, parseScriptDiagnostics, formatDiagnostic } from "../utils/wb-log.js";
+import { ownLogDirFor, fileSize, readFrom, parseScriptDiagnostics, formatDiagnostic } from "../utils/wb-log.js";
 
 const SHOT_DIR = join(tmpdir(), "emcp-shots");
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -52,9 +52,9 @@ async function waitStable(p: string, timeoutMs: number): Promise<boolean> {
   return false;
 }
 
-/** console.log of the Workbench listening on `port` (see findLogDirForPort). */
-async function logForPort(port: number): Promise<string | null> {
-  const p = await findLogDirForPort(port);
+/** console.log of this MCP's Workbench (see ownLogDirFor). */
+async function logForClient(client: WorkbenchClient): Promise<string | null> {
+  const p = await ownLogDirFor(client);
   return p.dir ? join(p.dir, "console.log") : null;
 }
 
@@ -158,7 +158,7 @@ export function registerWbPlayTest(server: McpServer, client: WorkbenchClient): 
       const t0 = Date.now();
       const lines: string[] = [];
       const content: Array<{ type: "text"; text: string } | { type: "image"; data: string; mimeType: string }> = [];
-      const log = await logForPort(client.port);
+      const log = await logForClient(client);
       const offset = log ? fileSize(log) : 0;
       const passRe = passRegex ? new RegExp(passRegex, "i") : null;
       const failRe = new RegExp(failRegex ?? "SCRIPT\\s+\\(E\\)|Virtual Machine Exception", "i");

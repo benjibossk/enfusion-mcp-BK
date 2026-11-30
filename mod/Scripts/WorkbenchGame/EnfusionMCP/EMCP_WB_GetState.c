@@ -100,8 +100,8 @@ class EMCP_WB_GetState : NetApiHandler
 
 			return resp;
 		}
-
-		if (api.IsGameMode())
+		// IsGameMode() can lag; the EMCP_PlayState plugin gets OnGameModeStarted/Ended from the engine.
+		if (api.IsGameMode() || EMCP_PlayStatePlugin.s_bPlaying)
 		{
 			resp.status = "ok";
 			resp.mode = "game";

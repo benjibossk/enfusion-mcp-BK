@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { WorkbenchClient } from "../workbench/client.js";
 import { join } from "node:path";
 import {
-  findLogDirForPort,
+  ownLogDirFor,
   logPickNote,
   fileSize,
   readFrom,
@@ -53,6 +53,7 @@ const DEFAULT_TIMEOUT_MS = 300_000;
  * So "no start marker" is our only failure signal.
  */
 const NO_START_MS = 45_000;
+const NO_EDITOR_START_MS = 15_000;
 
 function sleep(ms: number): Promise<void> {
   return new Promise((r) => setTimeout(r, ms));
@@ -146,13 +147,16 @@ export function registerWbCompile(server: McpServer, client: WorkbenchClient): v
       let filterRe0: RegExp | undefined;
       try { filterRe0 = warningPathFilter ? new RegExp(warningPathFilter, "i") : undefined; } catch { /* reported below */ }
       const runHeadless = async () => {
-        const h = await headlessValidate({ gproj, timeoutMs });
+        // Only ever this MCP's own project: never fall back to another running Workbench's -gproj
+        // (a second Workbench on another session's addon can crash it).
+        const own = gproj ?? (await client.portOwnerInfo()).gproj;
+        const h = await headlessValidate({ gproj: own, timeoutMs });
         const f = formatHeadless(h, maxErrors, filterRe0);
         return { content: [{ type: "text" as const, text: f.text }], isError: f.isError };
       };
       if (headless === "always") return runHeadless();
 
-      const pick = await findLogDirForPort(client.port);
+      const pick = await ownLogDirFor(client);
       const logDir = pick.dir;
       if (!logDir && headless === "auto" && gproj) return runHeadless();
       if (!logDir) {
@@ -200,6 +204,11 @@ export function registerWbCompile(server: McpServer, client: WorkbenchClient): v
       let triggerNote: string;
       const viaNet = trigger === "keyboard" ? null : await triggerValidateAndReload(undefined, client.port);
 
+      // The handler found no compile action to run: no log cycle will come, so skip the 45 s wait.
+      if (viaNet && /\(ExecuteAction=false/.test(viaNet.detail ?? "") && headless === "auto") {
+        await stopDismisser();
+        return runHeadless();
+      }
       if (viaNet && viaNet.result === "sent") {
         triggerNote = `NET API — ${viaNet.detail}`;
       } else {
@@ -243,6 +252,9 @@ export function registerWbCompile(server: McpServer, client: WorkbenchClient): v
       let sawStart = false;
       let done = false;
       let noStart = false;
+      // No Script Editor window in OUR Workbench: a reload rarely starts, so give up after 15 s, not 45 s.
+      let noStartMs = NO_START_MS;
+      void readErrorsPane(wbPid, 20_000).then((p) => { if (p.status === "no_window") noStartMs = NO_EDITOR_START_MS; });
       while (Date.now() - t0 < timeoutMs) {
         await sleep(POLL_MS);
         delta = readFrom(consolePath, startOffset);
@@ -251,7 +263,7 @@ export function registerWbCompile(server: McpServer, client: WorkbenchClient): v
           done = true;
           break;
         }
-        if (!sawStart && Date.now() - t0 > NO_START_MS) {
+        if (!sawStart && Date.now() - t0 > noStartMs) {
           noStart = true;
           break;
         }

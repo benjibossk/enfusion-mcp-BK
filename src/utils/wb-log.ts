@@ -193,6 +193,17 @@ function logDirTime(name: string): number {
  * matched against the "CLI Params" at the top of each recent console.log; when several folders match
  * (same project opened twice), the one created closest to the process start wins.
  */
+/**
+ * Log folder of THIS MCP's Workbench: the folder created when the port owner started (exact, via its PID
+ * start time), else the command-line match of findLogDirForPort, else its flagged "newest" fallback.
+ */
+export async function ownLogDirFor(
+  client: { port: number; ownLogDir(root: string): Promise<string | undefined> }
+): Promise<PortLogDir> {
+  const own = await client.ownLogDir(WB_LOGS_DIR).catch(() => undefined);
+  return own ? { dir: own, how: "port" } : findLogDirForPort(client.port);
+}
+
 export function findLogDirForPort(port: number): Promise<PortLogDir> {
   const ps =
     `$c=Get-NetTCPConnection -LocalPort ${port} -State Listen -ErrorAction SilentlyContinue|Select-Object -First 1;` +

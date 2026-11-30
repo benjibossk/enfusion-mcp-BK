@@ -73,9 +73,13 @@ export function triggerValidateAndReload(waitMs = 20_000, port = PORT): Promise<
       waitMs,
     );
 
+    let body = "";
+    sock.on("data", (d) => (body += d.toString("latin1")));
     sock.on("end", () => {
       clearTimeout(timer);
-      done({ result: "sent", detail: "handler EMCP_WB_Reload a repondu" });
+      // Keep the handler's own message (ExecuteAction=true/false) so callers can tell "nothing ran".
+      const msg = (body.match(/ExecuteAction=\w+/g) ?? []).join(", ");
+      done({ result: "sent", detail: "handler EMCP_WB_Reload a repondu" + (msg ? ` (${msg})` : "") });
     });
 
     sock.on("error", (e: NodeJS.ErrnoException) => {
@@ -84,7 +88,7 @@ export function triggerValidateAndReload(waitMs = 20_000, port = PORT): Promise<
         done({
           result: "error",
           detail:
-            `NET API injoignable sur ${HOST}:${PORT}. Le Workbench est-il lance, et l'addon ` +
+            `NET API injoignable sur ${HOST}:${port}. Le Workbench est-il lance, et l'addon ` +
             `EnfusionMCP active (ses handlers doivent compiler pour s'enregistrer) ?`,
         });
         return;

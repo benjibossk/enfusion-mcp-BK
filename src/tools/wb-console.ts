@@ -2,7 +2,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { join } from "node:path";
 import { statSync } from "node:fs";
-import { findLogDirForPort, logPickNote, readFrom, WB_LOGS_DIR } from "../utils/wb-log.js";
+import { ownLogDirFor, logPickNote, readFrom, WB_LOGS_DIR } from "../utils/wb-log.js";
 import type { WorkbenchClient } from "../workbench/client.js";
 
 /** Cap returned text so a 300 KB log never floods the context. */
@@ -45,7 +45,7 @@ export function registerWbConsole(server: McpServer, client: WorkbenchClient): v
       },
     },
     async ({ file, pattern, tailLines, tailBytes }) => {
-      const pick = await findLogDirForPort(client.port);
+      const pick = await ownLogDirFor(client);
       const logDir = pick.dir;
       if (!logDir) {
         return {
