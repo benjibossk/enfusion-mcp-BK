@@ -26,6 +26,7 @@ import { LOCAL_HOSTS, attachDeps, ensureWatched, type AttachResult } from "../wa
 import { probeDialogs, probeTitles, type TitleProbe } from "../watchdog/probe.js";
 import { dialogKind, formatDialogs, portOwner, unsavedWorld, type DialogProbe } from "../watchdog/signals.js";
 import { findWbPortFile, type Config } from "../config.js";
+import { logDirStartedAt } from "../utils/log-dirs.js";
 import { generateGproj } from "../templates/gproj.js";
 import { git, gitOrNull } from "../release/git.js";
 
@@ -358,17 +359,27 @@ export class WorkbenchClient {
    * A field is missing when it is unknown: a non-local host or a non-Windows PC (no netstat runs), a failed netstat or process
    * read, an owner without -gproj. Never throws.
    */
-  async portOwnerInfo(): Promise<{ pid?: number; gproj?: string; owned?: boolean }> {
+  async portOwnerInfo(): Promise<{ pid?: number; gproj?: string; owned?: boolean; created?: number }> {
     if (!LOCAL_HOSTS.includes(this.host.toLowerCase()) || this.ownerProbe.platform !== "win32") return {};
     try {
       const pid = portOwner(await this.worldProbe.netstat(), this.port);
       if (!pid) return {};
       const proc = await this.ownerProbe.proc(pid);
-      return proc ? { pid, gproj: argValue(proc.cmd, "-gproj"), owned: this.ownerProbe.owned(pid, proc) } : { pid };
+      return proc ? { pid, gproj: argValue(proc.cmd, "-gproj"), owned: this.ownerProbe.owned(pid, proc), created: proc.created } : { pid };
     } catch {
       return {};
     }
   }
+  /**
+   * The logs_* folder of the Workbench answering this client's port, found by its start time, under `root`
+   * (the Workbench logs root). Several Workbenches share that root, so "newest folder" can be another session's.
+   * Undefined when the owner or its start time is unknown.
+   */
+  async ownLogDir(root: string): Promise<string | undefined> {
+    const { created } = await this.portOwnerInfo();
+    return created ? logDirStartedAt(root, created) : undefined;
+  }
+
 
   /**
    * A Workbench already answers the port: its identity line, and `refuse` when gprojPath names a different project (real paths,

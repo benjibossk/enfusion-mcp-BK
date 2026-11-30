@@ -4,6 +4,7 @@ import { closeSync, createReadStream, existsSync, openSync, readdirSync, readSyn
 import { createInterface } from "node:readline";
 import { basename, dirname, join } from "node:path";
 import type { Config } from "../config.js";
+import type { WorkbenchClient } from "../workbench/client.js";
 import { workbenchProfileDir } from "../workbench/cli.js";
 import { formatLogTime, mergeSummaries, parseLogHeader, parseLogTime, parseScriptErrors, type ScriptErrorGroup, type ScriptErrorSummary } from "../workbench/script-errors.js";
 import { findGproj, myGamesDir } from "../utils/game-paths.js";
@@ -74,7 +75,7 @@ function logStart(file: string): number | undefined {
 const n = (x: number) => x.toLocaleString("en-US");
 const groupsOf = (x: number) => `${n(x)} group${x === 1 ? "" : "s"}`;
 
-export function registerScriptErrors(server: McpServer, config: Config): void {
+export function registerScriptErrors(server: McpServer, config: Config, wbClient?: WorkbenchClient): void {
   server.registerTool(
     "script_errors",
     {
@@ -114,7 +115,9 @@ export function registerScriptErrors(server: McpServer, config: Config): void {
           found = dirs.flatMap((d) => newestSessions(join(d, "logs"), a.sessions).map((s) => ({ ...s, name: `${basename(d)}/${s.name}` })));
         } else {
           root = a.logPath ?? logRoot(config, a.source as "workbench" | "game" | "server");
-          found = sessionsAt(root, a.sessions);
+          // Several Workbenches share the logs root: the newest session may be another project's.
+          const own = !a.logPath && a.source === "workbench" && a.sessions === 1 ? await wbClient?.ownLogDir(root).catch(() => undefined) : undefined;
+          found = sessionsAt(own ?? root, a.sessions);
         }
         if (typeof found === "string") return text(found, true);
         if (!found.length) return text(`No logs in ${root}`, true);

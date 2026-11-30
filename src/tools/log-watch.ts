@@ -3,6 +3,7 @@ import { z } from "zod";
 import { existsSync, statSync } from "node:fs";
 import { join } from "node:path";
 import type { Config } from "../config.js";
+import type { WorkbenchClient } from "../workbench/client.js";
 import { workbenchProfileDir } from "../workbench/cli.js";
 import { myGamesDir } from "../utils/game-paths.js";
 import { dstProfileDirs } from "./server-params.js";
@@ -35,7 +36,7 @@ export function logRoots(config: Config): string[] {
   ];
 }
 
-export function registerLogWatch(server: McpServer, config: Config): void {
+export function registerLogWatch(server: McpServer, config: Config, wbClient?: WorkbenchClient): void {
   server.registerTool(
     "log_watch",
     {
@@ -92,6 +93,8 @@ export function registerLogWatch(server: McpServer, config: Config): void {
           dir = found;
         } else {
           dir = a.source === "server" ? config.serverProfilePath : a.source === "client" ? join(myGamesDir(), "ArmaReforger", "logs") : join(workbenchProfileDir(config), "logs");
+          // Several Workbenches share the logs root: read the one answering this MCP's port, not the newest.
+          if (a.source === "workbench") dir = (await wbClient?.ownLogDir(dir).catch(() => undefined)) ?? dir;
         }
         const newerThan = typeof a.newerThan === "string" ? Date.parse(a.newerThan) : a.newerThan;
         if (Number.isNaN(newerThan)) return text(`newerThan is not a time: ${a.newerThan}`, true);

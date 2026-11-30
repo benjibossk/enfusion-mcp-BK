@@ -156,9 +156,9 @@ export function registerTools(server: McpServer, config: Config): void {
   registerEconomy(server, config);
   registerServer(server, config);
   registerMissionServer(server, config);
-  registerLogWatch(server, config);
+  registerLogWatch(server, config, wbClient);
   registerGame(server, config);
-  registerScriptErrors(server, config);
+  registerScriptErrors(server, config, wbClient);
   registerEnvCheck(server, config, wbClient);
 
   // MCP Prompts

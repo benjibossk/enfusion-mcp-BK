@@ -733,3 +733,19 @@ describe("WorkbenchClient follows the project's .wb-port", () => {
     }
   });
 });
+
+describe("WorkbenchClient.ownLogDir", () => {
+  it("picks the logs_* folder of the port's Workbench, not the newest", async () => {
+    const { mkdtempSync, mkdirSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const root = mkdtempSync(join(tmpdir(), "wblogs-"));
+    mkdirSync(join(root, "logs_2026-11-30_11-11-13"));
+    mkdirSync(join(root, "logs_2026-11-30_12-00-00"));
+    const c = new WorkbenchClient("127.0.0.1", 5788);
+    c.portOwnerInfo = async () => ({ pid: 1, created: new Date(2026, 10, 30, 11, 11, 13, 400).getTime() });
+    expect(await c.ownLogDir(root)).toBe(join(root, "logs_2026-11-30_11-11-13"));
+    c.portOwnerInfo = async () => ({});
+    expect(await c.ownLogDir(root)).toBeUndefined();
+  });
+});
