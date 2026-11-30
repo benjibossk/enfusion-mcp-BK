@@ -335,7 +335,7 @@ export class WorkbenchClient {
         // A modal in any Workbench copy makes every call time out; name it so the caller does not blame the network.
         if (err.code === "TIMEOUT") {
           const running = findPids(WORKBENCH_EXE);
-          const [r, w, c] = await Promise.all([this.dialogReport(running), this.watchNote(), this.crashNote(running)]);
+          const [r, w, c] = await Promise.all([this.dialogReport(await this.ownPids(running)), this.watchNote(), this.crashNote(running)]);
           throw new WorkbenchError([err.message, c, r.text, w].filter(Boolean).join("\n"), "TIMEOUT", r.dialogs);
         }
         // A crashed Workbench can reset the connection instead of timing out.
@@ -563,6 +563,21 @@ export class WorkbenchClient {
       return `Workbench appears to have crashed: ${who}${logs ? `; crash logs are in ${logs}` : ""}. Tell the user before starting Workbench again.`;
     } catch {
       return "";
+    }
+  }
+
+  /**
+   * Narrow running Workbench PIDs to the one holding this client's port, so a timeout never
+   * reports (or lets a caller dismiss) another session's dialogs. Falls back to all of them
+   * when the owner is unknown. Never throws.
+   */
+  private async ownPids(running: number[]): Promise<number[]> {
+    if (running.length < 2 || !LOCAL_HOSTS.includes(this.host.toLowerCase())) return running;
+    try {
+      const owner = portOwner(await this.worldProbe.netstat(), this.port);
+      return owner && running.includes(owner) ? [owner] : running;
+    } catch {
+      return running;
     }
   }
 
@@ -955,7 +970,7 @@ export class WorkbenchClient {
       }
     }
 
-    const dialogs = netApi === "timeout" ? (await this.dialogReport(findPids(WORKBENCH_EXE))).dialogs : undefined;
+    const dialogs = netApi === "timeout" ? (await this.dialogReport(await this.ownPids(findPids(WORKBENCH_EXE)))).dialogs : undefined;
 
     return {
       host,
