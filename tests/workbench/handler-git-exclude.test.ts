@@ -161,7 +161,7 @@ describe.skipIf(spawnSync("git", ["--version"]).status !== 0)("wb_handlers on a 
     const after = tree(m.wt);
     const added = after.filter((f) => !wtBefore.includes(f));
     expect(added.length).toBeGreaterThan(20);
-    expect(added.every((f) => /^Scripts[\\/]WorkbenchGame[\\/]EnfusionMCP[\\/]EMCP_[^\\/]+\.c$/.test(f))).toBe(true);
+    expect(added.filter((f) => !/^Scripts[\\/]Game([\\/]EnfusionMCP)?$/.test(f)).every((f) => /^Scripts[\\/](?:WorkbenchGame|Game)[\\/]EnfusionMCP[\\/]EMCP_[^\\/]+\.c$/.test(f))).toBe(true);
     expect(wtBefore.filter((f) => !after.includes(f))).toEqual([]);
     expect(readFileSync(join(m.wt, LINE, "SYK_Own.c"), "utf-8")).toBe(own);
     expect(tree(m.s.repo)).toEqual(mainBefore);

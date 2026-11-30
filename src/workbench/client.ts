@@ -38,6 +38,8 @@ const WORKBENCH_EXE = "ArmaReforgerWorkbenchSteamDiag.exe";
 const WORKBENCH_SUBDIR = "Workbench";
 const HANDLER_FOLDER = "EnfusionMCP";
 const HANDLER_PATH = `Scripts/WorkbenchGame/${HANDLER_FOLDER}/`;
+/** Game-module side of the handlers (EMCP_DiagRelay.c for wb_diag): it runs during Play, so it cannot live in WorkbenchGame. */
+const GAME_RELAY_PATH = `Scripts/Game/${HANDLER_FOLDER}/`;
 const LAUNCH_POLL_INTERVAL_MS = 3_000;
 const LAUNCH_TIMEOUT_MS = 90_000;
 const WORLD_LAUNCH_TIMEOUT_MS = 300_000;
@@ -790,10 +792,50 @@ export class WorkbenchClient {
         copyFileSync(join(files.bundledDir, f), join(files.handlerDir, f));
         written.push(f);
       }
+      this.syncGameRelay(modDir); // game-side relay for wb_diag; not counted with the handlers
     } catch (e) {
       throw new WorkbenchError(`Handler install stopped after ${written.length} file(s) (${written.join(", ") || "none"}): ${e instanceof Error ? e.message : e}`, "LAUNCH_FAILED");
     }
     return { written, replaced: files.stale, current: files.current, extra: files.extra, gitNote };
+  }
+
+  /** Copy the bundled game-side EMCP_* relay files that are missing or differ. Returns their names. */
+  private syncGameRelay(modDir: string): string[] {
+    const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
+    const src = join(packageRoot, "mod", "Scripts", "Game", HANDLER_FOLDER);
+    const dst = join(modDir, GAME_RELAY_PATH);
+    if (!existsSync(src)) return [];
+    // In a git repo the relay must be ignored like the handlers; if that cannot be ensured, skip it (wb_diag only).
+    const probe = `${GAME_RELAY_PATH}EMCP_DiagRelay.c`;
+    try {
+    if (gitOrNull(modDir, ["rev-parse", "--git-dir"]) !== null && gitOrNull(modDir, ["check-ignore", "-q", probe]) === null) {
+      const line = `${gitOrNull(modDir, ["rev-parse", "--show-prefix"])?.trim() ?? ""}${GAME_RELAY_PATH}`;
+      const exclude = resolve(modDir, git(modDir, ["rev-parse", "--git-path", "info/exclude"]).trim());
+      mkdirSync(dirname(exclude), { recursive: true });
+      const old = existsSync(exclude) ? readFileSync(exclude, "utf-8") : "";
+      if (!old.split(/\r?\n/).includes(line)) appendFileSync(exclude, `${old && !old.endsWith("\n") ? "\n" : ""}# enfusion-mcp: wb_diag game relay\n${line}\n`);
+      if (gitOrNull(modDir, ["check-ignore", "-q", probe]) === null) return [];
+    }
+    } catch { return []; } // no git, or exclude not writable: skip the relay rather than leave it unignored
+    const out: string[] = [];
+    for (const f of readdirSync(src).filter((n) => n.startsWith("EMCP_") && n.endsWith(".c"))) {
+      const to = join(dst, f);
+      if (existsSync(to) && readFileSync(to).equals(readFileSync(join(src, f)))) continue;
+      mkdirSync(dst, { recursive: true });
+      copyFileSync(join(src, f), to);
+      out.push(`Game/${f}`);
+    }
+    return out;
+  }
+
+  /** Remove the game-side EMCP_* relay files, then the folder and Scripts/Game when left empty. */
+  private removeGameRelay(modDir: string): number {
+    const dir = join(modDir, GAME_RELAY_PATH);
+    if (!existsSync(dir)) return 0;
+    const ours = readdirSync(dir).filter((f) => f.startsWith("EMCP_"));
+    for (const f of ours) rmSync(join(dir, f), { force: true });
+    for (const d of [dir, join(modDir, "Scripts", "Game")]) if (existsSync(d) && readdirSync(d).length === 0) rmSync(d, { recursive: true });
+    return ours.length;
   }
 
   /** No handler write or delete in a forbidden root, checked for the addon and, by real path, its handler folder (a junction). */
@@ -812,6 +854,7 @@ export class WorkbenchClient {
     if (!allowProtected && this.isProtectedMod(modDir)) {
       throw new WorkbenchError(`Refused: ${modDir} is a protected addon (ENFUSION_PROTECTED_ADDONS); its handler scripts are kept.`);
     }
+    try { this.removeGameRelay(modDir); } catch (e) { logger.warn(`Failed to remove the game relay: ${e}`); }
     const handlerDir = resolve(modDir, "Scripts", "WorkbenchGame", HANDLER_FOLDER);
     logger.info(`Checking for handler scripts at: ${handlerDir}`);
     if (!existsSync(handlerDir)) {
@@ -1289,6 +1332,7 @@ export class WorkbenchClient {
     // Copy what is missing or differs from the bundle; current files, extra EMCP_* files and other scripts stay untouched.
     const { missing, stale, current } = this.handlerFiles(targetBase);
     const files = [...missing, ...stale];
+    try { this.syncGameRelay(targetBase); } catch (e) { logger.warn(`Game relay (wb_diag) not installed: ${e}`); }
     if (!files.length) return gitNote;
 
     logger.info(`Installing handler scripts to ${targetScriptsDir}`);

@@ -80,8 +80,15 @@ describe("wb_handlers on a protected addon", () => {
     expect(r.content[0].text).toMatch(/Restart Workbench/);
     expect(s.emcp().sort()).toEqual(BUNDLED.sort());
     expect(readFileSync(join(s.addon, H, "SYK_Own.c"), "utf-8")).toBe(own);
-    expect(snap(s.addon, join(s.addon, H))).toEqual(others);
-    expect(readFileSync(join(s.addon, ".git", "info", "exclude"), "utf-8")).toMatch(/^Scripts\/WorkbenchGame\/EnfusionMCP\/$/m);
+    // Besides the handlers, only the game-side relay for wb_diag is added (and git-excluded too).
+    const after = snap(s.addon, join(s.addon, H));
+    const relay = Object.keys(after).filter((k) => /Scripts[\\/]Game[\\/]EnfusionMCP[\\/]EMCP_/.test(k));
+    expect(relay.length).toBeGreaterThan(0);
+    for (const k of relay) delete after[k];
+    expect(after).toEqual(others);
+    const exclude = readFileSync(join(s.addon, ".git", "info", "exclude"), "utf-8");
+    expect(exclude).toMatch(/^Scripts\/WorkbenchGame\/EnfusionMCP\/$/m);
+    expect(exclude).toMatch(/^Scripts\/Game\/EnfusionMCP\/$/m);
     expect(g(s.addon, "status", "--short")).toBe("");
   });
 
