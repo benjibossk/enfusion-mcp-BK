@@ -157,6 +157,15 @@ export function registerWbCompile(server: McpServer, client: WorkbenchClient): v
       if (headless === "always") return runHeadless();
 
       const pick = await ownLogDirFor(client);
+      // "newest" means no process owns our port: the newest log belongs to some other Workbench
+      // (often another session's). Never read or drive it.
+      if (pick.how === "newest" && !(await client.portOwnerInfo()).pid) {
+        if (headless === "auto" && gproj) return runHeadless();
+        return fail(
+          `**wb_compile failed** — no Workbench is listening on port ${client.port}. ` +
+            "Launch this project's Workbench, or pass `gproj` to validate headless."
+        );
+      }
       const logDir = pick.dir;
       if (!logDir && headless === "auto" && gproj) return runHeadless();
       if (!logDir) {
