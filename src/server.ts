@@ -31,6 +31,12 @@ import { SearchEngine } from "./index/search-engine.js";
 import { PatternLibrary } from "./patterns/loader.js";
 import { WorkbenchClient } from "./workbench/client.js";
 import { registerWbLaunch } from "./tools/wb-launch.js";
+import { registerWbCompile } from "./tools/wb-compile.js";
+import { registerWbConsole } from "./tools/wb-console.js";
+import { registerWbDiag } from "./tools/wb-diag.js";
+import { registerWbPlayTest } from "./tools/wb-play-test.js";
+import { registerWbTextureImport } from "./tools/wb-texture-import.js";
+import { registerWbDismissDialogs } from "./tools/wb-dismiss-dialogs.js";
 import { registerWbConnect } from "./tools/wb-connect.js";
 import { registerWbDiagnose } from "./tools/wb-diagnose.js";
 import { registerWbWatch } from "./tools/wb-watch-tool.js";
@@ -134,6 +140,12 @@ export function registerTools(server: McpServer, config: Config): void {
   registerWbProjects(server, wbClient);
   registerWbValidate(server, wbClient);
   registerWbState(server, wbClient);
+  registerWbCompile(server, wbClient);
+  registerWbConsole(server, wbClient);
+  registerWbDiag(server, wbClient);
+  registerWbPlayTest(server, wbClient);
+  registerWbTextureImport(server, wbClient);
+  registerWbDismissDialogs(server, wbClient);
   registerScenarioTools(server, wbClient);
   registerScenarioCreate(server, config);
 

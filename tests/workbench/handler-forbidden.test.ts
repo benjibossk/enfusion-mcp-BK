@@ -77,7 +77,7 @@ describe("B-027: a junction at the handler folder into a forbidden root", () => 
     const all = await tools.wb_cleanup({ all: true });
     expect(all.isError).toBe(true);
     expect(all.content[0].text).toMatch(/Failed \(1\)[\s\S]*is inside/);
-    expect(readdirSync(target)).toHaveLength(22);
+    expect(readdirSync(target)).toHaveLength(26);
   });
 });
 
@@ -90,7 +90,7 @@ describe("B-028: wb_cleanup on an unprotected addon inside a forbidden root", ()
     const r = await tools.wb_cleanup({ modDir: addon });
     expect(r.isError).toBe(true);
     expect(r.content[0].text).toMatch(/is inside/);
-    expect(readdirSync(join(addon, H))).toHaveLength(22);
+    expect(readdirSync(join(addon, H))).toHaveLength(26);
   });
 });
 
@@ -98,7 +98,7 @@ describe("normal paths are unchanged", () => {
   it("wb_launch installs into an ordinary addon, and wb_cleanup removes them again", async () => {
     const { addon, client, tools } = setup();
     await expect(client.ensureRunning(join(addon, "addon.gproj"))).rejects.toThrow(/Cannot find/); // handlers copied, then no exe
-    expect(readdirSync(join(addon, H)).filter((f) => f.startsWith("EMCP_"))).toHaveLength(22);
+    expect(readdirSync(join(addon, H)).filter((f) => f.startsWith("EMCP_"))).toHaveLength(26);
     const r = await tools.wb_cleanup({ modDir: addon });
     expect(r.isError).toBeUndefined();
     expect(r.content[0].text).toMatch(/Cleanup Complete/);
@@ -134,7 +134,7 @@ describe("wb_launch refreshes handlers in an unprotected addon", () => {
     const { addon, client, dir } = staged();
     await expect(client.ensureRunning(join(addon, "addon.gproj"))).rejects.toThrow(/Cannot find/); // handlers copied, then no exe
     for (const f of ["EMCP_WB_Clipboard.c", "EMCP_WB_Components.c"]) expect(readFileSync(join(dir, f)).equals(bundledFile(f))).toBe(true);
-    expect(readdirSync(dir).filter((f) => f.startsWith("EMCP_"))).toHaveLength(23);
+    expect(readdirSync(dir).filter((f) => f.startsWith("EMCP_"))).toHaveLength(27);
     expect(readFileSync(join(dir, "EMCP_Extra.c"), "utf-8")).toBe("// extra\n");
     expect(readFileSync(join(dir, "SYK_Own.c"), "utf-8")).toBe("// own\n");
     // The note that becomes the wb_launch reply

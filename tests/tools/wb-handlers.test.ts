@@ -75,7 +75,7 @@ describe("wb_handlers on a protected addon", () => {
     const own = readFileSync(join(s.addon, H, "SYK_Own.c"), "utf-8");
     const r = await s.run("install");
     expect(r.isError).toBeUndefined();
-    expect(r.content[0].text).toMatch(/Handlers installed.*\(protected\): 22 file\(s\) written/);
+    expect(r.content[0].text).toMatch(/Handlers installed.*\(protected\): 26 file\(s\) written/);
     expect(r.content[0].text).toMatch(/Added Scripts\/WorkbenchGame\/EnfusionMCP\/ to .*exclude/);
     expect(r.content[0].text).toMatch(/Restart Workbench/);
     expect(s.emcp().sort()).toEqual(BUNDLED.sort());
@@ -91,12 +91,12 @@ describe("wb_handlers on a protected addon", () => {
     writeFileSync(join(s.addon, H, "EMCP_WB_Ping.c"), "// old\n");
     writeFileSync(join(s.addon, H, "EMCP_WB_Retired.c"), "// from an older MCP\n");
     const r = await s.run("install");
-    expect(r.content[0].text).toMatch(/1 file\(s\) written, 1 stale replaced \(EMCP_WB_Ping\.c\), 21 already current/);
+    expect(r.content[0].text).toMatch(/1 file\(s\) written, 1 stale replaced \(EMCP_WB_Ping\.c\), 25 already current/);
     expect(r.content[0].text).toMatch(/Not touched: .*EMCP_WB_Retired\.c/);
     expect(readFileSync(join(s.addon, H, "EMCP_WB_Ping.c")).equals(readFileSync(join(bundled, "EMCP_WB_Ping.c")))).toBe(true);
     expect(readFileSync(join(s.addon, H, "EMCP_WB_Retired.c"), "utf-8")).toBe("// from an older MCP\n");
     const again = await s.run("install");
-    expect(again.content[0].text).toMatch(/0 file\(s\) written, 22 already current/);
+    expect(again.content[0].text).toMatch(/0 file\(s\) written, 26 already current/);
     expect(again.content[0].text).not.toMatch(/Restart Workbench/);
   });
 
@@ -134,7 +134,7 @@ describe("wb_handlers on a protected addon", () => {
     const exclude = readFileSync(join(s.addon, ".git", "info", "exclude"), "utf-8");
     const r = await s.run("remove");
     expect(r.isError).toBeUndefined();
-    expect(r.content[0].text).toMatch(/22 EMCP_\* file\(s\) deleted/);
+    expect(r.content[0].text).toMatch(/26 EMCP_\* file\(s\) deleted/);
     expect(s.emcp()).toEqual([]);
     expect(existsSync(join(s.addon, H, "SYK_Own.c"))).toBe(true);
     expect(readFileSync(join(s.addon, ".git", "info", "exclude"), "utf-8")).toBe(exclude);
@@ -148,7 +148,7 @@ describe("wb_handlers on a protected addon", () => {
     rmSync(join(s.addon, H, "EMCP_WB_Clipboard.c"));
     const before = snap(s.addon);
     const r = await s.run("status");
-    expect(r.content[0].text).toMatch(/- current: 20/);
+    expect(r.content[0].text).toMatch(/- current: 24/);
     expect(r.content[0].text).toMatch(/- stale .*: EMCP_WB_Ping\.c/);
     expect(r.content[0].text).toMatch(/- missing: EMCP_WB_Clipboard\.c/);
     expect(r.content[0].text).toMatch(/ignored by git: no; tracked handler files: none/);
@@ -181,11 +181,11 @@ describe("wb_handlers on a protected addon", () => {
     sys.noGit = true;
     try {
       expect((await plain.run("install")).isError).toBeUndefined();
-      expect(plain.emcp()).toHaveLength(22);
+      expect(plain.emcp()).toHaveLength(26);
       const free = setup({ git: true });
       const config = { projectPath: join(free.addon, ".."), protectedAddons: [] as string[] } as Config;
       const r = new WorkbenchClient("127.0.0.1", 1, config).writeHandlers(free.addon);
-      expect(r.written).toHaveLength(22);
+      expect(r.written).toHaveLength(26);
       expect(r.gitNote).toMatch(/git was not found on PATH/);
     } finally {
       sys.noGit = false;
@@ -204,7 +204,7 @@ describe("wb_handlers on a protected addon", () => {
     } finally {
       delete process.env.ENFUSION_FORBIDDEN_DIRS;
     }
-    expect(s.emcp()).toHaveLength(22);
+    expect(s.emcp()).toHaveLength(26);
   });
 
   it("refused retries do not repeat the exclude line (N1)", async () => {
@@ -249,6 +249,6 @@ describe("wb_handlers on a protected addon", () => {
     await s.run("install");
     const r = await s.tools.wb_cleanup({ modDir: s.addon });
     expect(r.isError).toBe(true);
-    expect(s.emcp()).toHaveLength(22);
+    expect(s.emcp()).toHaveLength(26);
   });
 });
