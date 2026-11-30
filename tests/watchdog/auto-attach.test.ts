@@ -43,26 +43,26 @@ const check = (d: AttachDeps, host = "127.0.0.1") => ensureWatched(5775, host, d
 describe("ensureWatched", () => {
   it("not local: never runs netstat for a Workbench on another PC", async () => {
     const d = deps();
-    expect(await check(d, "192.168.1.20")).toEqual({ ok: false, text: "Workbench not watched: the NET API host 192.168.1.20 is not this PC." });
+    expect(await check(d, "192.168.1.20")).toMatchObject({ ok: false, text: "Workbench not watched: the NET API host 192.168.1.20 is not this PC." });
     expect(d.netstat).not.toHaveBeenCalled();
     for (const h of ["localhost", "::1"]) expect((await check(deps(), h)).ok).toBe(true);
   });
 
   it("not Windows", async () => {
     const d = deps({ platform: "linux" });
-    expect(await check(d)).toEqual({ ok: false, text: "Workbench not watched: the watcher runs only on Windows." });
+    expect(await check(d)).toMatchObject({ ok: false, text: "Workbench not watched: the watcher runs only on Windows." });
     expect(d.netstat).not.toHaveBeenCalled();
   });
 
   it("step 1: no listener on the port", async () => {
     const d = deps({ netstat: async () => "" });
-    expect(await check(d)).toEqual({ ok: false, text: "Workbench not watched: no process listens on port 5775." });
+    expect(await check(d)).toMatchObject({ ok: false, text: "Workbench not watched: no process listens on port 5775." });
   });
 
   it("step 2: the port owner is not a Workbench, or its command line cannot be read", async () => {
     const d = deps({ netstat: async () => listening(4242) });
     // A non-Workbench holder is a stable result (quiet 60 s); a process that could not be read at all is checked again.
-    expect(await check(d)).toEqual({ ok: true, text: "Workbench not watched: port 5775 held by PID 4242, not a Workbench this MCP can watch." });
+    expect(await check(d)).toMatchObject({ ok: true, text: "Workbench not watched: port 5775 held by PID 4242, not a Workbench this MCP can watch." });
     const gone = await check(deps({ netstat: async () => listening(31337) }));
     expect(gone.text).toContain("port 5775 held by PID 31337");
     expect(gone.ok).toBe(false);
@@ -75,6 +75,7 @@ describe("ensureWatched", () => {
     writeFileSync(join(d.stateDir, "19524.json"), JSON.stringify({ pid: 19524, watcherPid: 600, owned: false, auto: true, dismiss: "watched" }));
     expect(await check(d)).toEqual({
       ok: true,
+      pid: 19524,
       text: 'Workbench PID 19524 is watched by watcher PID 600 (attached automatically): it presses Ignore on the "Resources are leaking!" assert about 5 s after it shows.',
     });
     expect(d.start).not.toHaveBeenCalled();
@@ -100,7 +101,7 @@ describe("ensureWatched", () => {
   ] as const)("step 3: a live lock holder with %s is left alone", async (_name, procs, ok) => {
     const d = deps({ alive: () => true }, procs);
     writeFileSync(join(d.stateDir, "19524.lock"), "555");
-    expect(await check(d)).toEqual({ ok, text: "Workbench not watched: the watch lock of Workbench PID 19524 names PID 555, whose command line could not be read." });
+    expect(await check(d)).toMatchObject({ ok, text: "Workbench not watched: the watch lock of Workbench PID 19524 names PID 555, whose command line could not be read." });
     expect(existsSync(join(d.stateDir, "19524.lock"))).toBe(true);
     expect(d.start).not.toHaveBeenCalled();
   });
@@ -126,7 +127,7 @@ describe("ensureWatched", () => {
     const proc = d.proc;
     // A directory in place of the lock stands in for EBUSY/EPERM from a scanner while the command line was read.
     d.proc = async (pid) => (pid === 4242 && (rmSync(lock), mkdirSync(lock)), proc(pid));
-    expect(await check(d)).toEqual({ ok: false, text: "Workbench not watched: the watch lock for PID 19524 cannot be read right now." });
+    expect(await check(d)).toMatchObject({ ok: false, text: "Workbench not watched: the watch lock for PID 19524 cannot be read right now." });
     expect(existsSync(lock)).toBe(true);
     expect(d.start).not.toHaveBeenCalled();
   });
@@ -135,7 +136,7 @@ describe("ensureWatched", () => {
     const d = deps();
     d.start = vi.fn(() => (writeFileSync(join(d.stateDir, "19524.lock"), "800"), 700));
     // ok:true = no recheck for 60 s, so the loser does not start another watcher on its next call
-    expect(await check(d)).toEqual({ ok: true, text: "Workbench not watched: another watcher (PID 800) holds Workbench PID 19524; wb_watch status shows it." });
+    expect(await check(d)).toMatchObject({ ok: true, text: "Workbench not watched: another watcher (PID 800) holds Workbench PID 19524; wb_watch status shows it." });
   });
 
   it("step 5: a watcher that claims the lock only after the first poll read is still reported attached", async () => {
@@ -147,13 +148,13 @@ describe("ensureWatched", () => {
   it("step 5: the new watcher never appears in the lock: no 'Attached'", async () => {
     const d = deps();
     d.start = vi.fn(() => 700);
-    expect(await check(d)).toEqual({ ok: true, text: "Workbench not watched: watcher PID 700 did not take Workbench PID 19524; wb_watch status shows what runs." });
+    expect(await check(d)).toMatchObject({ ok: true, text: "Workbench not watched: watcher PID 700 did not take Workbench PID 19524; wb_watch status shows what runs." });
   });
 
   it("step 4: the user stopped the watch of this Workbench run", async () => {
     const d = deps();
     writeFileSync(join(d.stateDir, "19524.noauto"), String(T0 + 3_000));
-    expect(await check(d)).toEqual({ ok: true, text: "Workbench not watched: watch stopped by the user for Workbench PID 19524 (wb_watch start pid=19524 attaches one)." });
+    expect(await check(d)).toMatchObject({ ok: true, text: "Workbench not watched: watch stopped by the user for Workbench PID 19524 (wb_watch start pid=19524 attaches one)." });
     expect(d.start).not.toHaveBeenCalled();
     // A new run of a reused PID has another start time
     writeFileSync(join(d.stateDir, "19524.noauto"), String(T0 - 60_000));
@@ -165,6 +166,7 @@ describe("ensureWatched", () => {
     const r = await check(d);
     expect(r).toEqual({
       ok: true,
+      pid: 19524,
       text:
         'Attached watcher PID 700 to Workbench PID 19524 (not started by this MCP): it presses Ignore on the "Resources are leaking!" assert within about 10 s ' +
         "and answers Script Authorization by ENFUSION_SCRIPT_AUTH=rules. A call that timed out may still finish: check the state before repeating it.",
@@ -200,7 +202,7 @@ describe("an unreadable watch lock (B-099 item 1)", () => {
   it("the check names it, replies not ok and starts nothing", async () => {
     const d = deps();
     mkdirSync(join(d.stateDir, "19524.lock"));
-    expect(await check(d)).toEqual({ ok: false, text: "Workbench not watched: the watch lock for PID 19524 cannot be read right now." });
+    expect(await check(d)).toMatchObject({ ok: false, text: "Workbench not watched: the watch lock for PID 19524 cannot be read right now." });
     expect(d.start).not.toHaveBeenCalled();
   });
 
@@ -211,14 +213,14 @@ describe("an unreadable watch lock (B-099 item 1)", () => {
     let swapped = false;
     // The stale holder (dead) is read free by the first check; the lock then becomes unreadable before the start reads it again.
     d.alive = (pid) => (pid === 4242 && !swapped && ((swapped = true), rmSync(lock), mkdirSync(lock)), false);
-    expect(await check(d)).toEqual({ ok: false, text: "Workbench not watched: the watch lock for PID 19524 cannot be read right now." });
+    expect(await check(d)).toMatchObject({ ok: false, text: "Workbench not watched: the watch lock for PID 19524 cannot be read right now." });
     expect(d.start).not.toHaveBeenCalled();
   });
 
   it("a lock that cannot be read after the watcher started is named, with ok so the next call is not a respawn", async () => {
     const d = deps();
     d.start = vi.fn(() => (mkdirSync(join(d.stateDir, "19524.lock")), 700));
-    expect(await check(d)).toEqual({ ok: true, text: "Workbench not watched: the watch lock for PID 19524 cannot be read right now; wb_watch status shows what runs." });
+    expect(await check(d)).toMatchObject({ ok: true, text: "Workbench not watched: the watch lock for PID 19524 cannot be read right now; wb_watch status shows what runs." });
   });
 });
 
@@ -229,7 +231,7 @@ describe("start refusals that reach the footer carry no wb_watch caller wording 
     let n = 0;
     // The first read sees a dead holder (free); the start reads the same lock again and finds it alive.
     d.alive = (pid) => (pid === 800 ? ++n > 1 : pid in { 19524: 1 });
-    expect(await check(d)).toEqual({ ok: false, text: "Workbench not watched: another watcher (PID 800) holds Workbench PID 19524." });
+    expect(await check(d)).toMatchObject({ ok: false, text: "Workbench not watched: another watcher (PID 800) holds Workbench PID 19524." });
     expect(d.start).not.toHaveBeenCalled();
   });
 });

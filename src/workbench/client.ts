@@ -271,6 +271,8 @@ export class WorkbenchClient {
   /** How long a timeout reply waits for the watch check. Public so tests can shorten it. */
   watchWaitMs = 5_000;
   private watchRun: Promise<AttachResult> | null = null;
+  /** PID of the Workbench last seen on this client's port (watch check, port owner lookups). The status footer shows only its watch events. */
+  ownerPid?: number;
   private watchQuietUntil = 0;
   /** Bumped when a refusal ends the pause: a check that started before it must not set a new pause for the old Workbench. */
   private watchGen = 0;
@@ -366,6 +368,7 @@ export class WorkbenchClient {
     try {
       const pid = portOwner(await this.worldProbe.netstat(), this.port);
       if (!pid) return {};
+      this.ownerPid = pid;
       const proc = await this.ownerProbe.proc(pid);
       return proc ? { pid, gproj: argValue(proc.cmd, "-gproj"), owned: this.ownerProbe.owned(pid, proc), created: proc.created } : { pid };
     } catch {
@@ -511,6 +514,7 @@ export class WorkbenchClient {
     return (this.watchRun ??= Promise.resolve()
       .then(() => this.watchCheck())
       .then((r) => {
+        if (r.pid) this.ownerPid = r.pid;
         // ok (attached, already watched, or a result that will not change): no new check for 60 s; no listener or a failed check is checked again on the next request.
         if (r.ok && gen === this.watchGen) {
           this.watchQuietUntil = Date.now() + 60_000;

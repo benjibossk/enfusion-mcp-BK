@@ -9,13 +9,15 @@ import { isAlive } from "../utils/process.js";
  * Appended to all wb_* tool responses so the LLM always knows the mode.
  */
 export function formatConnectionStatus(client: WorkbenchClient, watchDir = WATCH_DIR): string {
-  return connectionLine(client) + watchAlerts(watchDir) + portOwnerLines(watchDir, client.port) + watchEvents(watchDir);
+  // Several Workbenches (parallel sessions) share the watch folder: once this client's port owner is known, show only that one.
+  const pid = client.ownerPid;
+  return connectionLine(client) + watchAlerts(watchDir, Date.now(), pid) + portOwnerLines(watchDir, client.port, isAlive, pid) + watchEvents(watchDir, pid);
 }
 
 /** One footer line per watched Workbench (live state, watcher alive) that does not hold the NET API port: another process answers it. Reads the state files only. */
-export function portOwnerLines(dir: string, port: number, alive = isAlive): string {
+export function portOwnerLines(dir: string, port: number, alive = isAlive, pid?: number): string {
   return readStates(dir).states
-    .filter((s) => s.state !== "exited" && s.state !== "crashed" && alive(s.watcherPid) && s.portOwner && s.portOwner !== s.pid)
+    .filter((s) => (pid === undefined || s.pid === pid) && s.state !== "exited" && s.state !== "crashed" && alive(s.watcherPid) && s.portOwner && s.portOwner !== s.pid)
     .map((s) => `\n\`Watchdog: Workbench PID ${s.pid} does not hold NET API port ${port}; PID ${s.portOwner} answers it.\``)
     .join("");
 }
@@ -24,14 +26,14 @@ export function portOwnerLines(dir: string, port: number, alive = isAlive): stri
 let eventsSeen = Date.now();
 
 /** One footer line per Script Authorization answer, crash, dialog press or automatic attach a watcher logged since the last call, then "". */
-export function watchEvents(dir = WATCH_DIR): string {
-  const { lines, last } = eventLines(dir, eventsSeen);
+export function watchEvents(dir = WATCH_DIR, pid?: number): string {
+  const { lines, last } = eventLines(dir, eventsSeen, pid);
   eventsSeen = Math.max(eventsSeen, last);
   return lines.map((l) => `\n\`Watchdog: ${l}\``).join("");
 }
 
 /** The auth, crash, dialog, watch and settings lines in events.jsonl (its last 256 KB) with a time after `since`, and the newest time among them. */
-export function eventLines(dir: string, since: number): { lines: string[]; last: number } {
+export function eventLines(dir: string, since: number, pid?: number): { lines: string[]; last: number } {
   let text = "";
   try {
     const file = join(dir, "events.jsonl");
@@ -52,7 +54,8 @@ export function eventLines(dir: string, since: number): { lines: string[]; last:
   let last = since;
   for (const raw of text.split("\n")) {
     try {
-      const e = JSON.parse(raw) as { t: number; kind?: string; action?: string };
+      const e = JSON.parse(raw) as { t: number; pid?: number; kind?: string; action?: string };
+      if (pid !== undefined && e.pid !== undefined && e.pid !== pid) continue;
       if (e.kind && ["auth", "crash", "dialog", "watch", "settings"].includes(e.kind) && e.action && e.t > since) {
         lines.push(e.action);
         last = Math.max(last, e.t);
@@ -65,8 +68,8 @@ export function eventLines(dir: string, since: number): { lines: string[]; last:
 }
 
 /** One footer line naming every watched Workbench in trouble, or "" when all are fine. */
-export function watchAlerts(dir = WATCH_DIR, now = Date.now()): string {
-  const lines = readStates(dir).states.filter((s) => isAlert(s, now)).map((s) => alertLine(s, now));
+export function watchAlerts(dir = WATCH_DIR, now = Date.now(), pid?: number): string {
+  const lines = readStates(dir).states.filter((s) => (pid === undefined || s.pid === pid) && isAlert(s, now)).map((s) => alertLine(s, now));
   return lines.length ? `\n\`Watchdog: ${lines.join("; ")}. Run wb_watch status.\`` : "";
 }
 
